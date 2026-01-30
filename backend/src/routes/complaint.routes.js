@@ -16,7 +16,7 @@ router.post("/", upload.array("files"), submitComplaint);
 // Get all complaints (for admin dashboard)
 router.get("/", getAllComplaints);
 
-// Track a specific complaint (multiple route patterns for compatibility)
+// Track a specific complaint
 router.get("/search/:complaintId", trackComplaint);
 router.get("/:complaintId", trackComplaint);
 

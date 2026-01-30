@@ -14,19 +14,17 @@ const getTableColumns = async () => {
     return tableColumns;
   } catch (err) {
     console.error('Error fetching table columns:', err);
-    return ['complaint_id', 'description', 'category', 'status']; // fallback
+    return ['complaint_id', 'description', 'category', 'status'];
   }
 };
 
 export const createComplaint = async (data) => {
   const columns = await getTableColumns();
 
-  // Check what columns exist and build dynamic query
   const hasIsAnonymous = columns.includes('is_anonymous');
   const hasExtendedFields = columns.includes('incident_date');
 
   if (hasExtendedFields) {
-    // Full table structure with all columns
     await pool.query(
       `INSERT INTO complaints (
         complaint_id, 
@@ -70,13 +68,11 @@ export const createComplaint = async (data) => {
       ]
     );
   } else if (hasIsAnonymous) {
-    // Basic table with is_anonymous
     await pool.query(
       "INSERT INTO complaints (complaint_id, description, category, is_anonymous, status) VALUES (?,?,?,?,?)",
       [data.complaintId, data.description, data.category, data.isAnonymous ? 1 : 0, "submitted"]
     );
   } else {
-    // Minimal table - just basic fields
     await pool.query(
       "INSERT INTO complaints (complaint_id, description, category, status) VALUES (?,?,?,?)",
       [data.complaintId, data.description, data.category, "submitted"]

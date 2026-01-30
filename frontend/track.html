@@ -240,8 +240,10 @@
   </footer>
 
   <script>
-    // Track complaint function
-    function trackComplaint() {
+    const API_BASE = 'http://localhost:3000/api';
+
+    // Track complaint function - NOW FETCHES REAL DATA!
+    async function trackComplaint() {
       const cid = document.getElementById('cid').value.trim();
 
       if (!cid) {
@@ -254,34 +256,101 @@
       document.getElementById('resultSection').style.display = 'none';
       document.getElementById('noResult').style.display = 'none';
 
-      // Simulate API call (replace with actual API)
-      setTimeout(() => {
+      try {
+        // Fetch real data from API
+        const response = await fetch(`${API_BASE}/complaints/${cid}`);
+        const result = await response.json();
+
         document.getElementById('loadingState').style.display = 'none';
 
-        // Demo data - replace with actual API response
-        const demoData = {
-          id: cid,
-          category: 'Cyber Bullying',
-          priority: 'High',
-          status: 'Investigating',
-          dateFiled: '2026-01-25',
-          location: 'New Delhi, India',
-          description: 'Received threatening messages and harassment on social media platform. The accused has been sending abusive content repeatedly.',
-          timeline: {
-            submitted: '2026-01-25 10:30 AM',
-            review: '2026-01-26 02:15 PM',
-            investigate: '2026-01-27 09:00 AM',
-            resolved: null
-          }
-        };
+        if (result.success && result.data) {
+          const complaint = result.data.complaint;
+          const history = result.data.history || [];
 
-        // Check if valid (demo: accept any ID with 4+ characters)
-        if (cid.length >= 4) {
-          showResult(demoData);
+          // Format the data for display
+          const displayData = {
+            id: complaint.complaint_id,
+            category: complaint.category || 'Not specified',
+            priority: complaint.priority || 'Medium',
+            status: formatStatus(complaint.status),
+            dateFiled: formatDate(complaint.created_at),
+            location: complaint.incident_location || 'Not specified',
+            description: complaint.description || 'No description provided',
+            timeline: buildTimeline(history, complaint)
+          };
+
+          showResult(displayData);
         } else {
           document.getElementById('noResult').style.display = 'flex';
         }
-      }, 1500);
+      } catch (error) {
+        console.error('Error tracking complaint:', error);
+        document.getElementById('loadingState').style.display = 'none';
+        document.getElementById('noResult').style.display = 'flex';
+      }
+    }
+
+    // Format status for display
+    function formatStatus(status) {
+      const statusMap = {
+        'submitted': 'Submitted',
+        'under_review': 'Under Review',
+        'under_investigation': 'Investigating',
+        'investigating': 'Investigating',
+        'resolved': 'Resolved',
+        'closed': 'Resolved'
+      };
+      return statusMap[status?.toLowerCase()] || status || 'Pending';
+    }
+
+    // Format date for display
+    function formatDate(dateStr) {
+      if (!dateStr) return '--';
+      try {
+        const date = new Date(dateStr);
+        return date.toLocaleDateString('en-IN', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      } catch {
+        return dateStr;
+      }
+    }
+
+    // Build timeline from history
+    function buildTimeline(history, complaint) {
+      const timeline = {
+        submitted: null,
+        review: null,
+        investigate: null,
+        resolved: null
+      };
+
+      // If no history, use complaint created_at for submitted
+      if (complaint.created_at) {
+        timeline.submitted = formatDate(complaint.created_at);
+      }
+
+      // Map history entries to timeline
+      history.forEach(entry => {
+        const status = entry.status?.toLowerCase();
+        const date = formatDate(entry.changed_at || entry.created_at);
+
+        if (status === 'submitted') {
+          timeline.submitted = date;
+        } else if (status === 'under_review' || status === 'review') {
+          timeline.review = date;
+        } else if (status === 'under_investigation' || status === 'investigating') {
+          timeline.investigate = date;
+        } else if (status === 'resolved' || status === 'closed') {
+          timeline.resolved = date;
+        }
+      });
+
+      return timeline;
     }
 
     function showResult(data) {
@@ -298,15 +367,17 @@
 
       // Update status badge
       const statusBadge = document.getElementById('statusBadge');
-      statusBadge.className = 'status-badge ' + data.status.toLowerCase();
+      statusBadge.className = 'status-badge ' + data.status.toLowerCase().replace(' ', '-');
       statusBadge.innerHTML = `<i class="fa-solid fa-${getStatusIcon(data.status)}"></i><span>${data.status}</span>`;
 
       // Update timeline
       updateTimeline(data.status, data.timeline);
 
-      // Show map if location available
-      if (data.location) {
+      // Show map if location available and valid
+      if (data.location && data.location !== 'Not specified') {
         showMap(data.location);
+      } else {
+        document.getElementById('mapBox').style.display = 'none';
       }
     }
 
@@ -337,10 +408,10 @@
       }
 
       // Update dates
-      if (timeline.submitted) document.getElementById('submitDate').textContent = timeline.submitted;
-      if (timeline.review) document.getElementById('reviewDate').textContent = timeline.review;
-      if (timeline.investigate) document.getElementById('investigateDate').textContent = timeline.investigate;
-      if (timeline.resolved) document.getElementById('resolveDate').textContent = timeline.resolved;
+      document.getElementById('submitDate').textContent = timeline.submitted || '--';
+      document.getElementById('reviewDate').textContent = timeline.review || '--';
+      document.getElementById('investigateDate').textContent = timeline.investigate || '--';
+      document.getElementById('resolveDate').textContent = timeline.resolved || '--';
     }
 
     function showMap(location) {
@@ -363,7 +434,33 @@
     }
 
     function downloadReport() {
-      alert('Report download feature coming soon!');
+      const displayId = document.getElementById('displayId').textContent;
+      const category = document.getElementById('detailCategory').textContent;
+      const priority = document.getElementById('detailPriority').textContent;
+      const dateFiled = document.getElementById('detailDate').textContent;
+      const description = document.getElementById('detailDescription').textContent;
+
+      const report = `
+COMPLAINT REPORT
+================
+Complaint ID: ${displayId}
+Category: ${category}
+Priority: ${priority}
+Date Filed: ${dateFiled}
+
+Description:
+${description}
+
+Generated on: ${new Date().toLocaleString()}
+      `;
+
+      const blob = new Blob([report], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `complaint-${displayId}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
     }
 
     // Enter key to search
